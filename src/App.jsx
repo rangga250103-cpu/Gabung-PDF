@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowDownAZ,
   FileStack,
+  Gauge,
   Loader2,
   ShieldCheck,
   Sparkles,
@@ -12,11 +13,13 @@ import DropZone from './components/DropZone';
 import PdfItemCard from './components/PdfItemCard';
 import MergeResult from './components/MergeResult';
 import { parsePageRanges } from './utils/pageRange';
+import { COMPRESSION_PRESETS } from './utils/compressionPresets';
 import './App.css';
 
 export default function App() {
   const [items, setItems] = useState([]);
   const [outputName, setOutputName] = useState('dokumen-gabungan');
+  const [compressionLevel, setCompressionLevel] = useState('lossless');
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [isMerging, setIsMerging] = useState(false);
   const [mergeProgress, setMergeProgress] = useState(0);
@@ -187,7 +190,11 @@ export default function App() {
 
     try {
       const { mergePdfFiles } = await import('./utils/pdfUtils');
-      const { bytes, totalPages } = await mergePdfFiles(items, setMergeProgress);
+      const { bytes, totalPages, fallbackToLossless } = await mergePdfFiles(
+        items,
+        setMergeProgress,
+        compressionLevel
+      );
       const blob = new Blob([bytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       resultUrlRef.current = url;
@@ -197,11 +204,16 @@ export default function App() {
         ? cleanBase
         : `${cleanBase}.pdf`;
 
+      const totalOriginalSize = items.reduce((sum, item) => sum + item.size, 0);
+
       setResult({
         url,
         filename,
         totalPages,
         size: blob.size,
+        originalSize: totalOriginalSize,
+        compressionLevel,
+        fallbackToLossless,
       });
     } catch (err) {
       setErrorMsg(err.message || 'Terjadi kesalahan saat menggabungkan PDF.');
@@ -302,6 +314,51 @@ export default function App() {
               disabled={isLoadingFiles || isMerging}
             />
 
+            <section className="compression-panel" aria-label="Pengaturan kompresi PDF">
+              <div className="compression-header">
+                <Gauge size={17} />
+                <span>Tingkat Kompresi PDF</span>
+              </div>
+              <div className="compression-options">
+                {COMPRESSION_PRESETS.map((preset) => {
+                  const isActive = compressionLevel === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`compression-option ${
+                        isActive ? 'compression-option--active' : ''
+                      }`}
+                      onClick={() => {
+                        clearPreviousResult();
+                        setCompressionLevel(preset.id);
+                      }}
+                      disabled={isMerging}
+                      aria-pressed={isActive}
+                    >
+                      <div className="compression-option-top">
+                        <span className="compression-option-title">
+                          {preset.label}
+                        </span>
+                        <span
+                          className={`compression-badge ${
+                            preset.id === 'lossless'
+                              ? 'compression-badge--recommended'
+                              : ''
+                          }`}
+                        >
+                          {preset.badge}
+                        </span>
+                      </div>
+                      <p className="compression-option-desc">
+                        {preset.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
             <div className="merge-bar">
               <div className="merge-filename-group">
                 <label htmlFor="output-filename" className="merge-label">
@@ -341,7 +398,9 @@ export default function App() {
                   <>
                     <Sparkles size={18} />
                     <span>
-                      Gabung {items.length > 1 ? `${items.length} PDF` : 'PDF'}
+                      {items.length > 1
+                        ? `Gabung & Kompres ${items.length} PDF`
+                        : 'Kompres PDF'}
                     </span>
                   </>
                 )}

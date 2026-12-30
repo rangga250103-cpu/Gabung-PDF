@@ -7,6 +7,15 @@ export default function MergeResult({ result }) {
 
   if (!result) return null;
 
+  const savedBytes =
+    result.originalSize && result.originalSize > result.size
+      ? result.originalSize - result.size
+      : 0;
+  const savedPercent =
+    savedBytes > 0
+      ? Math.round((savedBytes / result.originalSize) * 100)
+      : 0;
+
   return (
     <section className="result-card" aria-live="polite">
       <div className="result-header">
@@ -15,10 +24,21 @@ export default function MergeResult({ result }) {
             <CheckCircle2 size={20} />
           </div>
           <div>
-            <h3 className="result-title">PDF Berhasil Digabungkan!</h3>
+            <h3 className="result-title">PDF Berhasil Diproses!</h3>
             <p className="result-meta">
               {result.filename} • {result.totalPages} halaman •{' '}
               {formatFileSize(result.size)}
+              {savedPercent > 0 && (
+                <span className="result-saving-badge">
+                  Hemat {savedPercent}% (dari {formatFileSize(result.originalSize)})
+                </span>
+              )}
+              {result.fallbackToLossless && (
+                <span className="result-note">
+                  {' '}
+                  • Sudah optimal (mode lossless digunakan agar ukuran tidak membesar)
+                </span>
+              )}
             </p>
           </div>
         </div>
