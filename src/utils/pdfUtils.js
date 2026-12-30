@@ -30,7 +30,7 @@ async function renderFirstPageThumbnail(arrayBuffer) {
 
     await page.render({ canvasContext: ctx, viewport }).promise;
     const dataUrl = canvas.toDataURL('image/png');
-    await pdf.destroy();
+    await loadingTask.destroy();
     return dataUrl;
   } catch {
     return null;
@@ -141,7 +141,12 @@ async function reencodePdfWithJpeg(rawBytes, scale, quality, onProgress) {
       }
     }
   } finally {
-    await srcPdf.destroy();
+    try {
+      await srcPdf.cleanup?.();
+      await loadingTask.destroy?.();
+    } catch {
+      // Ignore cleanup errors
+    }
   }
 
   const compressedBytes = await outPdf.save({
