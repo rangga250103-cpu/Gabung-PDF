@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, FileText, GripVertical, Trash2 } from 'lucide-react';
-import { formatFileSize, parsePageRanges } from '../utils/pdfUtils';
+import { formatFileSize, parsePageRanges } from '../utils/pageRange';
 
 export default function PdfItemCard({
   item,

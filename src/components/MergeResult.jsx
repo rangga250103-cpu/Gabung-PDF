@@ -1,6 +1,6 @@
 import { CheckCircle2, Download, Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
-import { formatFileSize } from '../utils/pdfUtils';
+import { formatFileSize } from '../utils/pageRange';
 
 export default function MergeResult({ result }) {
   const [showPreview, setShowPreview] = useState(true);

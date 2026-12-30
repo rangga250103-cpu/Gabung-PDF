@@ -3,6 +3,6 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: '/Gabung-PDF/',
+  base: process.env.GITHUB_ACTIONS ? '/Gabung-PDF/' : '/',
   plugins: [react()],
 })

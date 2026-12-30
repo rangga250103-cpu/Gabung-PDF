@@ -11,11 +11,7 @@ import {
 import DropZone from './components/DropZone';
 import PdfItemCard from './components/PdfItemCard';
 import MergeResult from './components/MergeResult';
-import {
-  inspectPdfFile,
-  mergePdfFiles,
-  parsePageRanges,
-} from './utils/pdfUtils';
+import { parsePageRanges } from './utils/pageRange';
 import './App.css';
 
 export default function App() {
@@ -65,13 +61,18 @@ export default function App() {
     const loaded = [];
     const errors = [];
 
-    for (const file of pdfFiles) {
-      try {
-        const inspected = await inspectPdfFile(file);
-        loaded.push(inspected);
-      } catch (err) {
-        errors.push(err.message || `Gagal membaca ${file.name}`);
+    try {
+      const { inspectPdfFile } = await import('./utils/pdfUtils');
+      for (const file of pdfFiles) {
+        try {
+          const inspected = await inspectPdfFile(file);
+          loaded.push(inspected);
+        } catch (err) {
+          errors.push(err.message || `Gagal membaca ${file.name}`);
+        }
       }
+    } catch {
+      errors.push('Gagal memuat modul pembaca PDF. Silakan muat ulang halaman.');
     }
 
     if (loaded.length > 0) {
@@ -185,6 +186,7 @@ export default function App() {
     setMergeProgress(0);
 
     try {
+      const { mergePdfFiles } = await import('./utils/pdfUtils');
       const { bytes, totalPages } = await mergePdfFiles(items, setMergeProgress);
       const blob = new Blob([bytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
