@@ -1,0 +1,57 @@
+import { CheckCircle2, Download, Eye, EyeOff } from 'lucide-react';
+import { useState } from 'react';
+import { formatFileSize } from '../utils/pdfUtils';
+
+export default function MergeResult({ result }) {
+  const [showPreview, setShowPreview] = useState(true);
+
+  if (!result) return null;
+
+  return (
+    <section className="result-card" aria-live="polite">
+      <div className="result-header">
+        <div className="result-title-group">
+          <div className="result-badge">
+            <CheckCircle2 size={20} />
+          </div>
+          <div>
+            <h3 className="result-title">PDF Berhasil Digabungkan!</h3>
+            <p className="result-meta">
+              {result.filename} • {result.totalPages} halaman •{' '}
+              {formatFileSize(result.size)}
+            </p>
+          </div>
+        </div>
+
+        <div className="result-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowPreview((prev) => !prev)}
+          >
+            {showPreview ? <EyeOff size={16} /> : <Eye size={16} />}
+            <span>{showPreview ? 'Sembunyikan Pratinjau' : 'Lihat Pratinjau'}</span>
+          </button>
+          <a
+            href={result.url}
+            download={result.filename}
+            className="btn btn-success"
+          >
+            <Download size={16} />
+            <span>Unduh PDF</span>
+          </a>
+        </div>
+      </div>
+
+      {showPreview && (
+        <div className="result-preview">
+          <iframe
+            src={result.url}
+            title="Pratinjau PDF Gabungan"
+            className="result-iframe"
+          />
+        </div>
+      )}
+    </section>
+  );
+}
