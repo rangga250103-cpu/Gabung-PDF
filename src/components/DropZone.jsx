@@ -1,7 +1,15 @@
 import { useRef, useState } from 'react';
 import { FileUp, Plus } from 'lucide-react';
 
-export default function DropZone({ onFilesSelected, compact = false, disabled = false }) {
+export default function DropZone({
+  onFilesSelected,
+  compact = false,
+  disabled = false,
+  multiple = true,
+  title = 'Seret & lepas file PDF di sini',
+  subtitle = 'atau klik untuk memilih beberapa file PDF dari perangkat Anda',
+  ctaLabel = 'Pilih File PDF',
+}) {
   const inputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -59,7 +67,7 @@ export default function DropZone({ onFilesSelected, compact = false, disabled = 
         ref={inputRef}
         type="file"
         accept=".pdf,application/pdf"
-        multiple
+        multiple={multiple}
         onChange={handleChange}
         className="sr-only"
         disabled={disabled}
@@ -75,11 +83,9 @@ export default function DropZone({ onFilesSelected, compact = false, disabled = 
           <div className="dropzone-icon">
             <FileUp size={32} strokeWidth={1.8} />
           </div>
-          <h2 className="dropzone-title">Seret &amp; lepas file PDF di sini</h2>
-          <p className="dropzone-subtitle">
-            atau klik untuk memilih beberapa file PDF dari perangkat Anda
-          </p>
-          <span className="btn btn-primary dropzone-cta">Pilih File PDF</span>
+          <h2 className="dropzone-title">{title}</h2>
+          <p className="dropzone-subtitle">{subtitle}</p>
+          <span className="btn btn-primary dropzone-cta">{ctaLabel}</span>
         </div>
       )}
     </div>

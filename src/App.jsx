@@ -3,8 +3,10 @@ import {
   AlertCircle,
   ArrowDownAZ,
   FileStack,
+  FileText,
   Gauge,
   Loader2,
+  Minimize2,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -12,28 +14,48 @@ import {
 import DropZone from './components/DropZone';
 import PdfItemCard from './components/PdfItemCard';
 import MergeResult from './components/MergeResult';
-import { parsePageRanges } from './utils/pageRange';
+import { formatFileSize, parsePageRanges } from './utils/pageRange';
 import { COMPRESSION_PRESETS } from './utils/compressionPresets';
 import './App.css';
 
+function buildOutputFilename(baseName, fallback) {
+  const cleanBase = (baseName || '').trim() || fallback;
+  return cleanBase.toLowerCase().endsWith('.pdf')
+    ? cleanBase
+    : `${cleanBase}.pdf`;
+}
+
 export default function App() {
+  const [activeTab, setActiveTab] = useState('merge');
+
+  // --- Merge Tab State ---
   const [items, setItems] = useState([]);
   const [outputName, setOutputName] = useState('dokumen-gabungan');
-  const [compressionLevel, setCompressionLevel] = useState('lossless');
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [isMerging, setIsMerging] = useState(false);
   const [mergeProgress, setMergeProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState(null);
   const [result, setResult] = useState(null);
-
   const [dragIndex, setDragIndex] = useState(null);
   const [dragOverIndex, setDragOverIndex] = useState(null);
   const resultUrlRef = useRef(null);
 
+  // --- Compress Tab State ---
+  const [compressItem, setCompressItem] = useState(null);
+  const [compressOutputName, setCompressOutputName] = useState('');
+  const [compressionLevel, setCompressionLevel] = useState('lossless');
+  const [isLoadingCompressFile, setIsLoadingCompressFile] = useState(false);
+  const [isCompressing, setIsCompressing] = useState(false);
+  const [compressProgress, setCompressProgress] = useState(0);
+  const [compressError, setCompressError] = useState(null);
+  const [compressResult, setCompressResult] = useState(null);
+  const compressResultUrlRef = useRef(null);
+
   useEffect(() => {
     return () => {
-      if (resultUrlRef.current) {
-        URL.revokeObjectURL(resultUrlRef.current);
+      if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current);
+      if (compressResultUrlRef.current) {
+        URL.revokeObjectURL(compressResultUrlRef.current);
       }
     };
   }, []);
@@ -46,6 +68,15 @@ export default function App() {
     setResult(null);
   };
 
+  const clearPreviousCompressResult = () => {
+    if (compressResultUrlRef.current) {
+      URL.revokeObjectURL(compressResultUrlRef.current);
+      compressResultUrlRef.current = null;
+    }
+    setCompressResult(null);
+  };
+
+  // --- Merge Tab Handlers ---
   const handleFilesSelected = async (files) => {
     setErrorMsg(null);
     const pdfFiles = files.filter(
@@ -190,30 +221,20 @@ export default function App() {
 
     try {
       const { mergePdfFiles } = await import('./utils/pdfUtils');
-      const { bytes, totalPages, fallbackToLossless } = await mergePdfFiles(
+      const { bytes, totalPages } = await mergePdfFiles(
         items,
         setMergeProgress,
-        compressionLevel
+        'lossless'
       );
       const blob = new Blob([bytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       resultUrlRef.current = url;
 
-      const cleanBase = outputName.trim() || 'dokumen-gabungan';
-      const filename = cleanBase.toLowerCase().endsWith('.pdf')
-        ? cleanBase
-        : `${cleanBase}.pdf`;
-
-      const totalOriginalSize = items.reduce((sum, item) => sum + item.size, 0);
-
       setResult({
         url,
-        filename,
+        filename: buildOutputFilename(outputName, 'dokumen-gabungan'),
         totalPages,
         size: blob.size,
-        originalSize: totalOriginalSize,
-        compressionLevel,
-        fallbackToLossless,
       });
     } catch (err) {
       setErrorMsg(err.message || 'Terjadi kesalahan saat menggabungkan PDF.');
@@ -222,17 +243,93 @@ export default function App() {
     }
   };
 
+  // --- Compress Tab Handlers ---
+  const handleCompressFileSelected = async (files) => {
+    setCompressError(null);
+    const pdfFile = files.find(
+      (f) =>
+        f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+
+    if (!pdfFile) {
+      setCompressError('Harap pilih file dengan format .pdf.');
+      return;
+    }
+
+    setIsLoadingCompressFile(true);
+    try {
+      const { inspectPdfFile } = await import('./utils/pdfUtils');
+      const inspected = await inspectPdfFile(pdfFile);
+      clearPreviousCompressResult();
+      setCompressItem(inspected);
+      const base = inspected.name.replace(/\.pdf$/i, '');
+      setCompressOutputName(`${base}-kompres`);
+    } catch (err) {
+      setCompressError(err.message || `Gagal membaca ${pdfFile.name}`);
+    } finally {
+      setIsLoadingCompressFile(false);
+    }
+  };
+
+  const handleRemoveCompressItem = () => {
+    clearPreviousCompressResult();
+    setCompressItem(null);
+    setCompressError(null);
+  };
+
+  const handleCompress = async () => {
+    if (!compressItem) return;
+    setCompressError(null);
+    clearPreviousCompressResult();
+    setIsCompressing(true);
+    setCompressProgress(0);
+
+    try {
+      const { mergePdfFiles } = await import('./utils/pdfUtils');
+      const { bytes, totalPages, fallbackToLossless } = await mergePdfFiles(
+        [compressItem],
+        setCompressProgress,
+        compressionLevel
+      );
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      compressResultUrlRef.current = url;
+
+      setCompressResult({
+        url,
+        filename: buildOutputFilename(compressOutputName, 'dokumen-kompres'),
+        totalPages,
+        size: blob.size,
+        originalSize: compressItem.size,
+        compressionLevel,
+        fallbackToLossless,
+      });
+    } catch (err) {
+      setCompressError(err.message || 'Terjadi kesalahan saat mengompresi PDF.');
+    } finally {
+      setIsCompressing(false);
+    }
+  };
+
   return (
     <div className="app-shell">
       <header className="app-header">
         <div className="brand">
           <div className="brand-logo">
-            <FileStack size={24} />
+            {activeTab === 'merge' ? (
+              <FileStack size={24} />
+            ) : (
+              <Minimize2 size={24} />
+            )}
           </div>
           <div>
-            <h1 className="brand-title">Gabung PDF</h1>
+            <h1 className="brand-title">
+              {activeTab === 'merge' ? 'Gabung PDF' : 'Kompres PDF'}
+            </h1>
             <p className="brand-subtitle">
-              Susun ulang, pilih halaman, dan gabungkan file PDF dengan cepat
+              {activeTab === 'merge'
+                ? 'Susun ulang, pilih halaman, dan gabungkan file PDF dengan cepat'
+                : 'Perkecil ukuran file PDF dengan pilihan kualitas sesuai kebutuhan'}
             </p>
           </div>
         </div>
@@ -243,180 +340,319 @@ export default function App() {
         </div>
       </header>
 
+      <nav className="tab-bar" aria-label="Pilih fitur PDF">
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === 'merge' ? 'tab-btn--active' : ''}`}
+          onClick={() => setActiveTab('merge')}
+        >
+          <FileStack size={17} />
+          <span>Gabung PDF</span>
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${
+            activeTab === 'compress' ? 'tab-btn--active' : ''
+          }`}
+          onClick={() => setActiveTab('compress')}
+        >
+          <Minimize2 size={17} />
+          <span>Kompres PDF</span>
+        </button>
+      </nav>
+
       <main className="app-main">
-        {errorMsg && (
-          <div className="alert alert-error" role="alert">
-            <AlertCircle size={18} />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {items.length === 0 ? (
-          <DropZone
-            onFilesSelected={handleFilesSelected}
-            disabled={isLoadingFiles}
-          />
-        ) : (
-          <div className="workspace">
-            <div className="toolbar">
-              <div className="toolbar-summary">
-                <strong>{items.length}</strong> file •{' '}
-                <strong>{totalSelectedPages}</strong> total halaman dipilih
+        {activeTab === 'merge' ? (
+          <>
+            {errorMsg && (
+              <div className="alert alert-error" role="alert">
+                <AlertCircle size={18} />
+                <span>{errorMsg}</span>
               </div>
+            )}
 
-              <div className="toolbar-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleSortAZ}
-                  disabled={items.length < 2 || isMerging}
-                >
-                  <ArrowDownAZ size={15} />
-                  <span>Urutkan A-Z</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-danger-ghost btn-sm"
-                  onClick={handleClearAll}
-                  disabled={isMerging}
-                >
-                  <Trash2 size={15} />
-                  <span>Hapus Semua</span>
-                </button>
-              </div>
-            </div>
+            {items.length === 0 ? (
+              <DropZone
+                onFilesSelected={handleFilesSelected}
+                disabled={isLoadingFiles}
+              />
+            ) : (
+              <div className="workspace">
+                <div className="toolbar">
+                  <div className="toolbar-summary">
+                    <strong>{items.length}</strong> file •{' '}
+                    <strong>{totalSelectedPages}</strong> total halaman dipilih
+                  </div>
 
-            <div className="pdf-list">
-              {items.map((item, idx) => (
-                <PdfItemCard
-                  key={item.id}
-                  item={item}
-                  index={idx}
-                  total={items.length}
-                  isDragging={dragIndex === idx}
-                  isDragOver={dragOverIndex === idx}
-                  onDragStart={handleDragStart}
-                  onDragEnter={handleDragEnter}
-                  onDragOver={handleDragOver}
-                  onDragEnd={handleDragEnd}
-                  onDrop={handleDrop}
-                  onMoveUp={(i) => moveItem(i, i - 1)}
-                  onMoveDown={(i) => moveItem(i, i + 1)}
-                  onRemove={handleRemove}
-                  onPageRangeChange={handlePageRangeChange}
-                />
-              ))}
-            </div>
-
-            <DropZone
-              compact
-              onFilesSelected={handleFilesSelected}
-              disabled={isLoadingFiles || isMerging}
-            />
-
-            <section className="compression-panel" aria-label="Pengaturan kompresi PDF">
-              <div className="compression-header">
-                <Gauge size={17} />
-                <span>Tingkat Kompresi PDF</span>
-              </div>
-              <div className="compression-options">
-                {COMPRESSION_PRESETS.map((preset) => {
-                  const isActive = compressionLevel === preset.id;
-                  return (
+                  <div className="toolbar-actions">
                     <button
-                      key={preset.id}
                       type="button"
-                      className={`compression-option ${
-                        isActive ? 'compression-option--active' : ''
-                      }`}
-                      onClick={() => {
-                        clearPreviousResult();
-                        setCompressionLevel(preset.id);
-                      }}
-                      disabled={isMerging}
-                      aria-pressed={isActive}
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleSortAZ}
+                      disabled={items.length < 2 || isMerging}
                     >
-                      <div className="compression-option-top">
-                        <span className="compression-option-title">
-                          {preset.label}
-                        </span>
-                        <span
-                          className={`compression-badge ${
-                            preset.id === 'lossless'
-                              ? 'compression-badge--recommended'
-                              : ''
-                          }`}
-                        >
-                          {preset.badge}
-                        </span>
-                      </div>
-                      <p className="compression-option-desc">
-                        {preset.description}
-                      </p>
+                      <ArrowDownAZ size={15} />
+                      <span>Urutkan A-Z</span>
                     </button>
-                  );
-                })}
-              </div>
-            </section>
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost btn-sm"
+                      onClick={handleClearAll}
+                      disabled={isMerging}
+                    >
+                      <Trash2 size={15} />
+                      <span>Hapus Semua</span>
+                    </button>
+                  </div>
+                </div>
 
-            <div className="merge-bar">
-              <div className="merge-filename-group">
-                <label htmlFor="output-filename" className="merge-label">
-                  Nama file hasil
-                </label>
-                <div className="merge-input-wrap">
-                  <input
-                    id="output-filename"
-                    type="text"
-                    className="merge-filename-input"
-                    value={outputName}
-                    onChange={(e) => setOutputName(e.target.value)}
-                    placeholder="dokumen-gabungan"
-                    disabled={isMerging}
-                  />
-                  <span className="merge-ext">.pdf</span>
+                <div className="pdf-list">
+                  {items.map((item, idx) => (
+                    <PdfItemCard
+                      key={item.id}
+                      item={item}
+                      index={idx}
+                      total={items.length}
+                      isDragging={dragIndex === idx}
+                      isDragOver={dragOverIndex === idx}
+                      onDragStart={handleDragStart}
+                      onDragEnter={handleDragEnter}
+                      onDragOver={handleDragOver}
+                      onDragEnd={handleDragEnd}
+                      onDrop={handleDrop}
+                      onMoveUp={(i) => moveItem(i, i - 1)}
+                      onMoveDown={(i) => moveItem(i, i + 1)}
+                      onRemove={handleRemove}
+                      onPageRangeChange={handlePageRangeChange}
+                    />
+                  ))}
+                </div>
+
+                <DropZone
+                  compact
+                  onFilesSelected={handleFilesSelected}
+                  disabled={isLoadingFiles || isMerging}
+                />
+
+                <div className="merge-bar">
+                  <div className="merge-filename-group">
+                    <label htmlFor="output-filename" className="merge-label">
+                      Nama file hasil
+                    </label>
+                    <div className="merge-input-wrap">
+                      <input
+                        id="output-filename"
+                        type="text"
+                        className="merge-filename-input"
+                        value={outputName}
+                        onChange={(e) => setOutputName(e.target.value)}
+                        placeholder="dokumen-gabungan"
+                        disabled={isMerging}
+                      />
+                      <span className="merge-ext">.pdf</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg merge-submit-btn"
+                    onClick={handleMerge}
+                    disabled={
+                      isMerging ||
+                      isLoadingFiles ||
+                      hasRangeError ||
+                      totalSelectedPages === 0
+                    }
+                  >
+                    {isMerging ? (
+                      <>
+                        <Loader2 size={18} className="spin" />
+                        <span>Menggabungkan... {mergeProgress}%</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={18} />
+                        <span>
+                          Gabung {items.length > 1 ? `${items.length} PDF` : 'PDF'}
+                        </span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
+            )}
 
-              <button
-                type="button"
-                className="btn btn-primary btn-lg merge-submit-btn"
-                onClick={handleMerge}
-                disabled={
-                  isMerging ||
-                  isLoadingFiles ||
-                  hasRangeError ||
-                  totalSelectedPages === 0
-                }
-              >
-                {isMerging ? (
-                  <>
-                    <Loader2 size={18} className="spin" />
-                    <span>Menggabungkan... {mergeProgress}%</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={18} />
-                    <span>
-                      {items.length > 1
-                        ? `Gabung & Kompres ${items.length} PDF`
-                        : 'Kompres PDF'}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+            {isLoadingFiles && (
+              <div className="loading-banner">
+                <Loader2 size={18} className="spin" />
+                <span>Membaca file PDF dan membuat pratinjau...</span>
+              </div>
+            )}
+
+            <MergeResult
+              result={result}
+              title="PDF Berhasil Digabungkan!"
+            />
+          </>
+        ) : (
+          <>
+            {compressError && (
+              <div className="alert alert-error" role="alert">
+                <AlertCircle size={18} />
+                <span>{compressError}</span>
+              </div>
+            )}
+
+            {!compressItem ? (
+              <DropZone
+                multiple={false}
+                onFilesSelected={handleCompressFileSelected}
+                disabled={isLoadingCompressFile}
+                title="Seret & lepas file PDF untuk dikompres"
+                subtitle="atau klik untuk memilih 1 file PDF dari perangkat Anda"
+                ctaLabel="Pilih File PDF"
+              />
+            ) : (
+              <div className="workspace">
+                <div className="pdf-card">
+                  <div className="pdf-card-thumb">
+                    {compressItem.thumbnail ? (
+                      <img
+                        src={compressItem.thumbnail}
+                        alt={`Pratinjau ${compressItem.name}`}
+                      />
+                    ) : (
+                      <FileText size={26} className="pdf-card-thumb-fallback" />
+                    )}
+                  </div>
+
+                  <div className="pdf-card-info">
+                    <div className="pdf-card-name" title={compressItem.name}>
+                      {compressItem.name}
+                    </div>
+                    <div className="pdf-card-meta">
+                      <span>{formatFileSize(compressItem.size)}</span>
+                      <span>•</span>
+                      <span>{compressItem.pageCount} halaman</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-danger-ghost btn-sm"
+                    onClick={handleRemoveCompressItem}
+                    disabled={isCompressing}
+                  >
+                    <Trash2 size={15} />
+                    <span>Ganti File</span>
+                  </button>
+                </div>
+
+                <section
+                  className="compression-panel"
+                  aria-label="Pengaturan kompresi PDF"
+                >
+                  <div className="compression-header">
+                    <Gauge size={17} />
+                    <span>Pilih Tingkat Kompresi</span>
+                  </div>
+                  <div className="compression-options">
+                    {COMPRESSION_PRESETS.map((preset) => {
+                      const isActive = compressionLevel === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className={`compression-option ${
+                            isActive ? 'compression-option--active' : ''
+                          }`}
+                          onClick={() => {
+                            clearPreviousCompressResult();
+                            setCompressionLevel(preset.id);
+                          }}
+                          disabled={isCompressing}
+                          aria-pressed={isActive}
+                        >
+                          <div className="compression-option-top">
+                            <span className="compression-option-title">
+                              {preset.label}
+                            </span>
+                            <span
+                              className={`compression-badge ${
+                                preset.id === 'lossless'
+                                  ? 'compression-badge--recommended'
+                                  : ''
+                              }`}
+                            >
+                              {preset.badge}
+                            </span>
+                          </div>
+                          <p className="compression-option-desc">
+                            {preset.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <div className="merge-bar">
+                  <div className="merge-filename-group">
+                    <label
+                      htmlFor="compress-output-filename"
+                      className="merge-label"
+                    >
+                      Nama file hasil
+                    </label>
+                    <div className="merge-input-wrap">
+                      <input
+                        id="compress-output-filename"
+                        type="text"
+                        className="merge-filename-input"
+                        value={compressOutputName}
+                        onChange={(e) => setCompressOutputName(e.target.value)}
+                        placeholder="dokumen-kompres"
+                        disabled={isCompressing}
+                      />
+                      <span className="merge-ext">.pdf</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg merge-submit-btn"
+                    onClick={handleCompress}
+                    disabled={isCompressing || isLoadingCompressFile}
+                  >
+                    {isCompressing ? (
+                      <>
+                        <Loader2 size={18} className="spin" />
+                        <span>Mengompresi... {compressProgress}%</span>
+                      </>
+                    ) : (
+                      <>
+                        <Minimize2 size={18} />
+                        <span>Kompres PDF</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isLoadingCompressFile && (
+              <div className="loading-banner">
+                <Loader2 size={18} className="spin" />
+                <span>Membaca file PDF dan membuat pratinjau...</span>
+              </div>
+            )}
+
+            <MergeResult
+              result={compressResult}
+              title="PDF Berhasil Dikompresi!"
+            />
+          </>
         )}
-
-        {isLoadingFiles && (
-          <div className="loading-banner">
-            <Loader2 size={18} className="spin" />
-            <span>Membaca file PDF dan membuat pratinjau...</span>
-          </div>
-        )}
-
-        <MergeResult result={result} />
       </main>
     </div>
   );

@@ -2,7 +2,10 @@ import { CheckCircle2, Download, Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import { formatFileSize } from '../utils/pageRange';
 
-export default function MergeResult({ result }) {
+export default function MergeResult({
+  result,
+  title = 'PDF Berhasil Diproses!',
+}) {
   const [showPreview, setShowPreview] = useState(true);
 
   if (!result) return null;
@@ -24,7 +27,7 @@ export default function MergeResult({ result }) {
             <CheckCircle2 size={20} />
           </div>
           <div>
-            <h3 className="result-title">PDF Berhasil Diproses!</h3>
+            <h3 className="result-title">{title}</h3>
             <p className="result-meta">
               {result.filename} • {result.totalPages} halaman •{' '}
               {formatFileSize(result.size)}
